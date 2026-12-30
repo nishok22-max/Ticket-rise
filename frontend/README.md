@@ -25,12 +25,57 @@ The React starter renders the page title. Implement the form, prediction,
 recent tickets, and review action from `src/App.jsx` on the frontend branch.
 The backend changes belong in `src/serve.py` and `src/db.py` at the repository root.
 
-| Endpoint | Planned change |
+| Endpoint | Behavior |
 | --- | --- |
-| `POST /predict` | Keep the prediction response and add `ticket_id`. Return `null` for the ID if storage is unavailable. |
-| `GET /tickets` | Keep the model prediction and add `final_queue`, `final_priority`, and `reviewed_at` to each ticket. These are null until a decision is saved. |
-| `PATCH /tickets/{id}/review` | Accept `final_queue` and `final_priority` and return the updated ticket. Use 404 for an unknown ID, 422 for invalid values, and 503 if storage is unavailable. |
+| `POST /predict` | Returns the existing prediction fields plus `ticket_id`. The ID is `null` if ticket storage cannot save the prediction. |
+| `GET /tickets` | Each ticket retains `queue`, `priority`, `confidence`, and `review` as model output, and adds `final_queue`, `final_priority`, and `reviewed_at`. The final-decision fields are `null` until review. |
+| `PATCH /tickets/{id}/review` | Send `final_queue` and `final_priority`; the response is the updated ticket in the same shape as a history item. Labels must match the loaded model's `queue_model.classes_` and `priority_model.classes_`. Returns 404 for an unknown ID, 422 for an unsupported label, and 503 if storage is unavailable. |
 
-Use sample responses while the backend is in progress. After the backend merges,
-test by submitting a ticket, saving a different final decision, and refreshing
-the page. The original prediction and the saved decision should both be visible.
+With the checked-in `data/tickets.csv`, the current model supports these
+queue labels: `Billing and Payments`, `Customer Service`, `General Inquiry`,
+`Human Resources`, `IT Support`, `Product Support`, `Returns and Exchanges`,
+`Sales and Pre-Sales`, `Service Outages and Maintenance`, and
+`Technical Support`. Priority labels are `high`, `low`, and `medium`. The
+currently loaded model is authoritative; send exact values from its
+`queue_model.classes_` and `priority_model.classes_`.
+
+A typical prediction response is:
+
+```json
+{
+  "queue": "Technical Support",
+  "priority": "high",
+  "confidence": 0.81,
+  "ticket_id": 42
+}
+```
+
+Review a ticket with a different supported queue and priority:
+
+```http
+PATCH /tickets/42/review
+Content-Type: application/json
+
+{"final_queue": "Billing and Payments", "final_priority": "low"}
+```
+
+The response contains the original model prediction alongside the saved
+decision:
+
+```json
+{
+  "id": 42,
+  "created_at": "2026-01-15T12:30:00+00:00",
+  "text": "I was charged twice for my subscription",
+  "queue": "Technical Support",
+  "priority": "high",
+  "confidence": 0.81,
+  "review": false,
+  "final_queue": "Billing and Payments",
+  "final_priority": "low",
+  "reviewed_at": "2026-01-15T12:35:00+00:00"
+}
+```
+
+If the training data changes, use the labels available from the newly loaded
+model rather than relying on this list.
