@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       TRIAGE_IMAGE_PREFIX: ${{ vars.DOCKERHUB_USERNAME && format('{0}/', vars.DOCKERHUB_USERNAME) || '' }}
