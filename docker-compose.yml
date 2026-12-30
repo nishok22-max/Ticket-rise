@@ -4,6 +4,8 @@
 # Tickets are logged to a LOCAL postgres container (self-hosted, offline, wiped
 # by `down -v`). The api degrades gracefully if the db is absent.
 
+x-backend-image: &backend-image "${TRIAGE_IMAGE_PREFIX:-}ticket-triage-backend:${TRIAGE_IMAGE_TAG:-local}"
+
 services:
   db:
     image: postgres:16-alpine          # PINNED, not :latest
@@ -20,6 +22,7 @@ services:
       retries: 20
 
   trainer:
+    image: *backend-image
     build: .
     command: python src/train.py
     user: "1000:1000"                  # non-root (Requirement 9)
@@ -32,6 +35,7 @@ services:
       FILTER_LANGUAGE: en
 
   api:
+    image: *backend-image
     build: .
     command: python src/serve.py
     user: "1000:1000"
@@ -55,7 +59,20 @@ services:
       retries: 20
       start_period: 5s
 
+  frontend:
+    image: "${TRIAGE_IMAGE_PREFIX:-}ticket-triage-frontend:${TRIAGE_IMAGE_TAG:-local}"
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+
   evaluator:
+    image: *backend-image
     build: .
     command: python src/evaluate.py
     user: "1000:1000"
