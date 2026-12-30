@@ -1,0 +1,9 @@
+# Keep the build context (and image) small and free of data/artifacts.
+data/
+archive/
+models/
+.venv/
+__pycache__/
+*.pyc
+.git/
+*.md

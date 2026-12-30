@@ -1,0 +1,76 @@
+# One command runs the whole system: trains, serves, evaluates.
+#   docker compose up --build -d
+# Model passes trainer -> api through the `models` volume (never via the image).
+# Tickets are logged to a LOCAL postgres container (self-hosted, offline, wiped
+# by `down -v`). The api degrades gracefully if the db is absent.
+
+services:
+  db:
+    image: postgres:16-alpine          # PINNED, not :latest
+    environment:
+      POSTGRES_PASSWORD: tickets-local
+      POSTGRES_USER: postgres
+      POSTGRES_DB: tickets
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  trainer:
+    build: .
+    command: python src/train.py
+    user: "1000:1000"                  # non-root (Requirement 9)
+    volumes:
+      - ./data:/data:ro                # CSV mounted read-only, never baked in
+      - models:/models                 # writes the model here
+    environment:
+      MODEL_DIR: /models
+      DATA_DIR: /data
+      FILTER_LANGUAGE: en
+
+  api:
+    build: .
+    command: python src/serve.py
+    user: "1000:1000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - models:/models:ro              # reads the model from the volume
+    environment:
+      MODEL_DIR: /models
+      DATABASE_URL: postgresql://postgres:tickets-local@db:5432/tickets
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,json,sys; d=json.load(urllib.request.urlopen('http://localhost:8000/health')); sys.exit(0 if d.get('model_loaded') else 1)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  evaluator:
+    build: .
+    command: python src/evaluate.py
+    user: "1000:1000"
+    volumes:
+      - ./data:/data:ro
+      - models:/models
+    environment:
+      API_URL: http://api:8000
+      MODEL_DIR: /models
+      DATA_DIR: /data
+      FILTER_LANGUAGE: en
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  models:
+  pgdata:

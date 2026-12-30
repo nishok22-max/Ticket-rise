@@ -1,0 +1,16 @@
+# Dataset is mounted from ./data, never committed or baked into an image
+data/
+archive/
+
+# Model artifacts pass through the shared volume, not git
+models/
+*.joblib
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# OS / editor
+.DS_Store
+Thumbs.db
