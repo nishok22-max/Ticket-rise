@@ -19,11 +19,13 @@ Open the localhost URL printed by Vite. Use relative paths such as `/predict` in
 React. Vite forwards those requests to FastAPI on port 8000 during development.
 Run `npm run build` to produce the static files in `dist/`.
 
-## Ticket review handoff
+## Triage and review
 
-The React starter renders the page title. Implement the form, prediction,
-recent tickets, and review action from `src/App.jsx` on the frontend branch.
-The backend changes belong in `src/serve.py` and `src/db.py` at the repository root.
+Paste a customer message or use the sample, then select **Triage ticket**.
+The review panel shows the model’s suggested queue, priority, and confidence.
+Choose the final queue and priority and select **Save review**. Reopen the
+ticket from **Ticket history** to see both the prediction and the saved decision.
+Search and filters apply to the latest 100 stored tickets.
 
 | Endpoint | Behavior |
 | --- | --- |
