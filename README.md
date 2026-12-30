@@ -6,11 +6,12 @@ This project was built under strict hackathon constraints: no LLMs, local CPU tr
 
 ## 🏗️ Architecture
 
-Docker Compose runs PostgreSQL and three application services:
+Docker Compose runs PostgreSQL and four application services:
 
 1. **Trainer (`src/train.py`):** Reads the dataset, trains a TF-IDF + Logistic Regression model on the first 80% of the data (English only), saves the model to a shared volume, and exits.
 2. **API (`src/serve.py`):** A long-running FastAPI server that loads the trained model from the shared volume and exposes a `POST /predict` endpoint. It degrades gracefully, survives hostile input, and logs predictions to a local PostgreSQL database.
 3. **Evaluator (`src/evaluate.py`):** Waits for the API to be healthy, scores the 20% held-out test tickets, and writes accuracy and macro F1 to `/models/metrics.json`.
+4. **Frontend (`frontend/`):** Serves the React app with Nginx and forwards its API requests to FastAPI inside Compose.
 
 ```text
         +--------------------------+
@@ -45,7 +46,7 @@ Docker Compose runs PostgreSQL and three application services:
    docker compose up --build -d
    ```
 
-4. **Open the interactive API docs** at [http://localhost:8000/docs](http://localhost:8000/docs) once training has finished and the API is healthy.
+4. **Open the frontend** at [http://localhost:8080](http://localhost:8080) once training finishes. The [interactive API docs](http://localhost:8000/docs) are also available.
 
 If you have a PostgreSQL volume from an earlier version, update the local database password before starting the full stack so the API can keep using the existing tickets:
 
@@ -56,7 +57,25 @@ docker compose exec db psql -U postgres -d tickets -c "ALTER ROLE postgres PASSW
 
 ## Frontend development
 
-See the [React starter and ticket review API contract](frontend/README.md).
+See the [React development guide and ticket review API contract](frontend/README.md).
+
+## Docker Hub
+
+1. In [Docker Hub](https://hub.docker.com/repositories), create `ticket-triage-backend` and `ticket-triage-frontend` under your Docker Hub username.
+2. In Docker Hub, go to **Account settings → Personal access tokens**. Generate a token with **Repo Read & Write** permission.
+3. In GitHub, go to **Settings → Secrets and variables → Actions**. Add `DOCKERHUB_TOKEN` as a repository **secret** and `DOCKERHUB_USERNAME` as a repository **variable**.
+4. Push to `main` or run **Actions → Docker images → Run workflow** on `main`. The workflow publishes both images with the same `sha-<commit>` tag. Pull requests build the images for verification.
+
+To run the published images, put the dataset at `data/tickets.csv` and run these commands from the repo root in PowerShell. Replace the username and tag with the values from Docker Hub. If the repositories are private, run `docker login` first.
+
+```powershell
+$env:TRIAGE_IMAGE_PREFIX = 'your-dockerhub-username/'
+$env:TRIAGE_IMAGE_TAG = 'sha-copy-the-tag-from-docker-hub'
+docker compose pull
+docker compose up --no-build -d
+```
+
+Open [the Docker frontend](http://localhost:8080). The dataset and PostgreSQL contents stay local.
 
 ## 🧪 Testing the API
 
