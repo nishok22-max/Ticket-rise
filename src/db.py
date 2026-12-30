@@ -32,9 +32,22 @@ CREATE TABLE IF NOT EXISTS tickets (
     queue       TEXT,
     priority    TEXT,
     confidence  REAL,
-    review      BOOLEAN NOT NULL DEFAULT false
+    review      BOOLEAN NOT NULL DEFAULT false,
+    final_queue TEXT,
+    final_priority TEXT,
+    reviewed_at TIMESTAMPTZ
 );
 """
+
+_ADD_REVIEW_COLUMNS = (
+    "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS final_queue TEXT",
+    "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS final_priority TEXT",
+    "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ",
+)
+
+
+class StorageUnavailable(Exception):
+    """Raised when an operation requiring ticket storage cannot be completed."""
 
 
 def _connect():
@@ -59,6 +72,8 @@ def init(retries=30, delay=2.0):
             conn.autocommit = True
             with conn.cursor() as cur:
                 cur.execute(_CREATE)
+                for statement in _ADD_REVIEW_COLUMNS:
+                    cur.execute(statement)
             _state.update(conn=conn, enabled=True, error=None)
             print("[db] connected, tickets table ready", flush=True)
             return True
@@ -77,20 +92,31 @@ def enabled():
 
 
 def log_ticket(text, queue, priority, confidence, review):
-    """Insert one triaged ticket. Never raises; failure just disables storage."""
+    """Insert one triaged ticket and return its ID; failure remains best-effort."""
     if not _state["enabled"]:
-        return
+        return None
     try:
         with _LOCK, _state["conn"].cursor() as cur:
             cur.execute(
                 "INSERT INTO tickets (text, queue, priority, confidence, review) "
-                "VALUES (%s, %s, %s, %s, %s)",
+                "VALUES (%s, %s, %s, %s, %s) RETURNING id",
                 (text[:10000], queue, priority, confidence, bool(review)),
             )
+            return cur.fetchone()[0]
     except Exception as exc:  # noqa: BLE001 - DB must never break /predict
         _state["error"] = str(exc)
         print(f"[db] write failed, disabling storage: {exc}", flush=True)
         _state["enabled"] = False
+        return None
+
+
+def _ticket_dict(row):
+    row["created_at"] = row["created_at"].isoformat()
+    row["reviewed_at"] = (
+        row["reviewed_at"].isoformat() if row["reviewed_at"] else None
+    )
+    row["text"] = (row["text"] or "")[:200]
+    return row
 
 
 def recent(limit=20):
@@ -100,18 +126,38 @@ def recent(limit=20):
     try:
         with _LOCK, _state["conn"].cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, created_at, text, queue, priority, confidence, review "
+                "SELECT id, created_at, text, queue, priority, confidence, review, "
+                "final_queue, final_priority, reviewed_at "
                 "FROM tickets ORDER BY id DESC LIMIT %s",
                 (int(limit),),
             )
             rows = cur.fetchall()
-        for r in rows:
-            r["created_at"] = r["created_at"].isoformat()
-            r["text"] = (r["text"] or "")[:200]
-        return rows
+        return [_ticket_dict(row) for row in rows]
     except Exception as exc:  # noqa: BLE001
         _state["error"] = str(exc)
         return []
+
+
+def review_ticket(ticket_id, final_queue, final_priority):
+    """Save both final labels together and return the updated ticket."""
+    if not _state["enabled"]:
+        raise StorageUnavailable("ticket storage is unavailable")
+    try:
+        with _LOCK, _state["conn"].cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "UPDATE tickets SET final_queue = %s, final_priority = %s, "
+                "reviewed_at = now() WHERE id = %s "
+                "RETURNING id, created_at, text, queue, priority, confidence, "
+                "review, final_queue, final_priority, reviewed_at",
+                (final_queue, final_priority, ticket_id),
+            )
+            row = cur.fetchone()
+        return _ticket_dict(row) if row else None
+    except Exception as exc:  # noqa: BLE001 - surface storage outage to review API
+        _state["error"] = str(exc)
+        print(f"[db] review write failed, disabling storage: {exc}", flush=True)
+        _state["enabled"] = False
+        raise StorageUnavailable("ticket storage is unavailable") from exc
 
 
 def count():

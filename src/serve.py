@@ -120,7 +120,7 @@ def predict(body: PredictIn):
     if review:
         out["review"] = True
     # Side-log to Postgres if configured. Never blocks or breaks /predict.
-    db.log_ticket(text, queue, priority, confidence, review)
+    out["ticket_id"] = db.log_ticket(text, queue, priority, confidence, review)
     return out
 
 
@@ -128,6 +128,49 @@ def predict(body: PredictIn):
 def tickets(limit: int = 20):
     """Recent triaged tickets from storage -- for the live demo / audit trail."""
     return {"count": db.count(), "storage": db.enabled(), "tickets": db.recent(limit)}
+
+
+class ReviewIn(BaseModel):
+    final_queue: str
+    final_priority: str
+
+
+def _model_labels(model):
+    if model is None:
+        return set()
+    return {str(label) for label in getattr(model, "classes_", [])}
+
+
+@app.patch("/tickets/{ticket_id}/review")
+def review_ticket(ticket_id: int, body: ReviewIn):
+    bundle = _state["bundle"]
+    if bundle is None:
+        return JSONResponse({"error": "model not loaded yet"}, status_code=503)
+
+    queue_labels = _model_labels(bundle.get("queue_model"))
+    priority_labels = _model_labels(bundle.get("priority_model"))
+    if body.final_queue not in queue_labels:
+        return JSONResponse(
+            {"error": "final_queue is not a supported model label"},
+            status_code=422,
+        )
+    if body.final_priority not in priority_labels:
+        return JSONResponse(
+            {"error": "final_priority is not a supported model label"},
+            status_code=422,
+        )
+
+    try:
+        ticket = db.review_ticket(
+            ticket_id, body.final_queue, body.final_priority
+        )
+    except db.StorageUnavailable:
+        return JSONResponse(
+            {"error": "ticket storage is unavailable"}, status_code=503
+        )
+    if ticket is None:
+        return JSONResponse({"error": "ticket not found"}, status_code=404)
+    return ticket
 
 
 if __name__ == "__main__":
