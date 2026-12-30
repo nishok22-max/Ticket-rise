@@ -54,6 +54,10 @@ docker compose up -d db
 docker compose exec db psql -U postgres -d tickets -c "ALTER ROLE postgres PASSWORD 'tickets-local';"
 ```
 
+## Frontend development
+
+See the [React starter and ticket review API contract](frontend/README.md).
+
 ## 🧪 Testing the API
 
 Once the system is running and the API reports as healthy, you can interact with it via another terminal:

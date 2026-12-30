@@ -11,6 +11,10 @@ models/
 __pycache__/
 *.pyc
 
+# React frontend
+frontend/node_modules/
+frontend/dist/
+
 # OS / editor
 .DS_Store
 Thumbs.db
