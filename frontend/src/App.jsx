@@ -258,7 +258,7 @@ export default function App() {
         <main id="main-content" tabIndex={-1}>
           <section className="hero" id="desk" aria-labelledby="desk-title">
             <div className="hero-copy">
-              <h1 id="desk-title">Triage<span>.</span></h1>
+              <h1 id="desk-title">Triagesss<span>.</span></h1>
               <p>Route incoming support tickets and review where they go.</p>
             </div>
             <div className="dispatch-art" aria-hidden="true">
