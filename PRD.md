@@ -1,10 +1,5 @@
 # PRD — Containerized Ticket Triage Service
 
-Sections 4 and 5 define the shared service contracts.
-
-- **Event:** IT happens @ RAALE hackathon · 10:00–13:00 (2h30 build + 30 min report)
-- **Team:** 3 people, 3 laptops, Docker on one laptop
-- **Freeze:** 12:25 hard. Report 12:25–13:00.
 
 ---
 
