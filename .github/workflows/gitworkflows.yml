@@ -17,8 +17,8 @@ jobs:
     concurrency:
       group: docker-images-${{ github.ref }}
     env:
-      TRIAGE_IMAGE_PREFIX: ${{ vars.DOCKERHUB_USERNAME && format('{0}/', vars.DOCKERHUB_USERNAME) || '' }}
-      TRIAGE_IMAGE_TAG: sha-${{ github.sha }}
+      TRIAGE_BUILD_IMAGE_PREFIX: ${{ vars.DOCKERHUB_USERNAME && format('{0}/', vars.DOCKERHUB_USERNAME) || '' }}
+      TRIAGE_BUILD_IMAGE_TAG: sha-${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,9 +26,9 @@ jobs:
 
       - name: Validate Compose and build both images
         run: |
-          docker compose config --quiet
-          docker compose -f docker-compose.yml -f docker-hub.yml config --quiet
-          docker compose build trainer frontend
+          TRIAGE_IMAGE_PREFIX=stale/ TRIAGE_IMAGE_TAG=sha-old docker compose config --format json |
+            jq -e '.services | all(.api, .frontend, .trainer, .evaluator; .pull_policy == "always" and (.image | startswith("spideyyy17/") and endswith(":latest")))'
+          docker compose -f docker-compose.yml -f docker-build.yml build trainer frontend
 
       - name: Sign in to Docker Hub
         if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_USERNAME != ''
@@ -41,7 +41,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_USERNAME != ''
         shell: bash
         run: |
-          docker compose push trainer frontend
+          docker compose -f docker-compose.yml -f docker-build.yml push trainer frontend
 
           main_sha=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
           if [ "$main_sha" != "$GITHUB_SHA" ]; then
@@ -50,7 +50,7 @@ jobs:
           fi
 
           for image in ticket-triage-backend ticket-triage-frontend; do
-            repository="${TRIAGE_IMAGE_PREFIX}${image}"
-            docker tag "$repository:$TRIAGE_IMAGE_TAG" "$repository:latest"
+            repository="${TRIAGE_BUILD_IMAGE_PREFIX}${image}"
+            docker tag "$repository:$TRIAGE_BUILD_IMAGE_TAG" "$repository:latest"
             docker push "$repository:latest"
           done

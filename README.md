@@ -41,9 +41,9 @@ Docker Compose runs PostgreSQL and four application services:
    Place the required `tickets.csv` file into the `data/` directory. (Note: `data/` is `.gitignore`d to prevent committing large datasets).
 
 3. **Run the full system:**
-   A single command builds the images, starts the database, trains the model, launches the API, and evaluates the results:
+   Start Docker Desktop. Compose checks Docker Hub for the latest release, starts PostgreSQL, trains a model if needed, and runs the app and evaluator:
    ```bash
-   docker compose up --build -d
+   docker compose up -d
    ```
 
 4. **Open the frontend** at [http://localhost:8080](http://localhost:8080) once training finishes. The [interactive API docs](http://localhost:8000/docs) are also available.
@@ -57,19 +57,17 @@ docker compose exec db psql -U postgres -d tickets -c "ALTER ROLE postgres PASSW
 
 ## Frontend development
 
-See the [React development guide and ticket review API contract](frontend/README.md).
+See the [React development guide and ticket review API contract](frontend/README.md). To build the Docker images from your local source, run:
+
+```cmd
+docker compose -f docker-compose.yml -f docker-build.yml up -d --build
+```
 
 ## Docker Hub
 
-Put the dataset at `data/tickets.csv` and run this from the repository root to
-pull and run the latest published images:
-
-```cmd
-docker compose -f docker-compose.yml -f docker-hub.yml up -d --pull always --no-build
-```
-
-Open [the Docker frontend](http://localhost:8080). Run the same command again
-when a new release is published. The dataset and PostgreSQL contents stay local.
+Run `docker compose up -d` again after a successful release to update the
+running app. The default Compose file uses the published `latest` images
+directly. The dataset and PostgreSQL contents stay local.
 
 GitHub Actions builds both images on pull requests. On `main`, it publishes
 commit-specific `sha-<commit>` tags and updates `latest` for the current commit.

@@ -1,10 +1,12 @@
 # One command runs the whole system: trains, serves, evaluates.
-#   docker compose up --build -d
+#   docker compose up -d
 # Model passes trainer -> api through the `models` volume (never via the image).
 # Tickets are logged to a LOCAL postgres container (self-hosted, offline, wiped
 # by `down -v`). The api degrades gracefully if the db is absent.
 
-x-backend-image: &backend-image "${TRIAGE_IMAGE_PREFIX:-}ticket-triage-backend:${TRIAGE_IMAGE_TAG:-local}"
+x-backend-release: &backend-release
+  image: spideyyy17/ticket-triage-backend:latest
+  pull_policy: always
 
 services:
   db:
@@ -22,8 +24,7 @@ services:
       retries: 20
 
   trainer:
-    image: *backend-image
-    build: .
+    <<: *backend-release
     command: python src/train.py
     user: "1000:1000"                  # non-root (Requirement 9)
     volumes:
@@ -35,8 +36,7 @@ services:
       FILTER_LANGUAGE: en
 
   api:
-    image: *backend-image
-    build: .
+    <<: *backend-release
     command: python src/serve.py
     user: "1000:1000"
     ports:
@@ -60,10 +60,8 @@ services:
       start_period: 5s
 
   frontend:
-    image: "${TRIAGE_IMAGE_PREFIX:-}ticket-triage-frontend:${TRIAGE_IMAGE_TAG:-local}"
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
+    image: spideyyy17/ticket-triage-frontend:latest
+    pull_policy: always
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -72,8 +70,7 @@ services:
         restart: true
 
   evaluator:
-    image: *backend-image
-    build: .
+    <<: *backend-release
     command: python src/evaluate.py
     user: "1000:1000"
     volumes:

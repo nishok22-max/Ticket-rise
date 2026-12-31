@@ -4,7 +4,7 @@ Start the existing backend from the repository root with Docker Desktop running
 and the dataset at `data/tickets.csv`.
 
 ```sh
-docker compose up --build -d
+docker compose -f docker-compose.yml -f docker-build.yml up -d --build
 ```
 
 In another terminal, use Node.js 24 LTS and run:
