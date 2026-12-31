@@ -1,0 +1,11 @@
+x-backend-image: &backend-image spideyyy17/ticket-triage-backend:latest
+
+services:
+  trainer:
+    image: *backend-image
+  api:
+    image: *backend-image
+  evaluator:
+    image: *backend-image
+  frontend:
+    image: spideyyy17/ticket-triage-frontend:latest

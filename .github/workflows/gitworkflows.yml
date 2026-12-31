@@ -14,6 +14,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    concurrency:
+      group: docker-images-${{ github.ref }}
     env:
       TRIAGE_IMAGE_PREFIX: ${{ vars.DOCKERHUB_USERNAME && format('{0}/', vars.DOCKERHUB_USERNAME) || '' }}
       TRIAGE_IMAGE_TAG: sha-${{ github.sha }}
@@ -25,6 +27,7 @@ jobs:
       - name: Validate Compose and build both images
         run: |
           docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-hub.yml config --quiet
           docker compose build trainer frontend
 
       - name: Sign in to Docker Hub
@@ -36,4 +39,18 @@ jobs:
 
       - name: Publish images
         if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_USERNAME != ''
-        run: docker compose push trainer frontend
+        shell: bash
+        run: |
+          docker compose push trainer frontend
+
+          main_sha=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$main_sha" != "$GITHUB_SHA" ]; then
+            echo "main has advanced; keeping the current latest images."
+            exit 0
+          fi
+
+          for image in ticket-triage-backend ticket-triage-frontend; do
+            repository="${TRIAGE_IMAGE_PREFIX}${image}"
+            docker tag "$repository:$TRIAGE_IMAGE_TAG" "$repository:latest"
+            docker push "$repository:latest"
+          done

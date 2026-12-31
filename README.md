@@ -61,21 +61,21 @@ See the [React development guide and ticket review API contract](frontend/README
 
 ## Docker Hub
 
-1. In [Docker Hub](https://hub.docker.com/repositories), create `ticket-triage-backend` and `ticket-triage-frontend` under your Docker Hub username.
-2. In Docker Hub, go to **Account settings → Personal access tokens**. Generate a token with **Repo Read & Write** permission.
-3. In GitHub, go to **Settings → Secrets and variables → Actions**. Add `DOCKERHUB_TOKEN` as a repository **secret** and `DOCKERHUB_USERNAME` as a repository **variable**.
-4. Push to `main` or run **Actions → Docker images → Run workflow** on `main`. The workflow publishes both images with the same `sha-<commit>` tag. Pull requests build the images for verification.
+Put the dataset at `data/tickets.csv` and run this from the repository root to
+pull and run the latest published images:
 
-To run the published images, put the dataset at `data/tickets.csv` and run these commands from the repo root in PowerShell. Replace the username and tag with the values from Docker Hub. If the repositories are private, run `docker login` first.
-
-```powershell
-$env:TRIAGE_IMAGE_PREFIX = 'your-dockerhub-username/'
-$env:TRIAGE_IMAGE_TAG = 'sha-copy-the-tag-from-docker-hub'
-docker compose pull
-docker compose up --no-build -d
+```cmd
+docker compose -f docker-compose.yml -f docker-hub.yml up -d --pull always --no-build
 ```
 
-Open [the Docker frontend](http://localhost:8080). The dataset and PostgreSQL contents stay local.
+Open [the Docker frontend](http://localhost:8080). Run the same command again
+when a new release is published. The dataset and PostgreSQL contents stay local.
+
+GitHub Actions builds both images on pull requests. On `main`, it publishes
+commit-specific `sha-<commit>` tags and updates `latest` for the current commit.
+Publishing requires `DOCKERHUB_USERNAME` as an Actions variable and
+`DOCKERHUB_TOKEN` as an Actions secret. The deployment file uses the project's
+Docker Hub repositories under `spideyyy17`.
 
 ## 🧪 Testing the API
 
